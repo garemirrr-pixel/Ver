@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Video Chat</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --border: #e3e2de; --text: #1d1d1b; --muted: #6b6a66;
+    --accent: #c96442; --accent-text: #ffffff; --me: #c96442; --me-text: #ffffff;
+    --bot: #ffffff; --code: #f0efeb; --danger: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1a19; --panel: #232322; --border: #3a3936; --text: #ecebe7; --muted: #9b9994;
+      --accent: #d97757; --accent-text: #1a1a19; --me: #d97757; --me-text: #1a1a19;
+      --bot: #2b2b29; --code: #33322f; --danger: #f2817a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1a19; --panel: #232322; --border: #3a3936; --text: #ecebe7; --muted: #9b9994;
+    --accent: #d97757; --accent-text: #1a1a19; --me: #d97757; --me-text: #1a1a19;
+    --bot: #2b2b29; --code: #33322f; --danger: #f2817a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  .app { display: grid; grid-template-columns: 260px 1fr; height: 100dvh; }
+  aside { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 16px; border-bottom: 1px solid var(--border); }
+  aside h1 { font-size: 16px; margin: 0 0 10px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 12px; }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.wide { width: 100%; }
+  .list { overflow-y: auto; flex: 1; padding: 8px; }
+  .item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text); padding: 8px 10px; border-radius: 8px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item:hover { background: var(--code); }
+  .item.active { background: var(--code); font-weight: 600; }
+  .item small { color: var(--muted); font-weight: 400; }
+  aside footer { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  aside footer .btn { flex: 1; font-size: 13px; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .topbar h2 { font-size: 15px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar a { color: var(--muted); font-size: 13px; }
+  #menu { display: none; }
+  .messages { flex: 1; overflow-y: auto; padding: 20px 16px; }
+  .msgs-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; overflow-wrap: anywhere; }
+  .msg.me { align-self: flex-end; background: var(--me); color: var(--me-text); border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--bot); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg .who { font-size: 12px; opacity: .75; margin-bottom: 2px; }
+  .msg p { margin: .35em 0; }
+  .msg img { max-width: 100%; }
+  .msg pre { background: var(--code); color: var(--text); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  .msg code { background: var(--code); color: var(--text); padding: 1px 4px; border-radius: 4px; font-size: 13px; }
+  .msg pre code { padding: 0; }
+  .msg.me a { color: inherit; }
+  .msg a { color: var(--accent); }
+  .msg details { margin: .4em 0; }
+  video { width: 100%; max-width: 640px; border-radius: 10px; margin-top: 8px; display: block; background: #000; }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .dots { white-space: nowrap; flex: none; }
+  .dots span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin: 0 1px; animation: b 1.2s infinite; }
+  .dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes b { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+  .empty { text-align: center; color: var(--muted); margin-top: 15vh; padding: 0 16px; }
+  .empty h3 { color: var(--text); font-size: 22px; margin-bottom: 6px; }
+  .suggest { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .composer { border-top: 1px solid var(--border); background: var(--panel); padding: 12px 16px; }
+  .composer form { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; max-height: 200px; min-height: 44px; }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; max-width: 1000px; margin: 0 auto; width: 100%; }
+  .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+  .gallery figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+  .err { color: var(--danger); font-size: 13px; }
+  dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); width: min(460px, calc(100vw - 32px)); padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h3 { margin-top: 0; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .help { font-size: 13px; color: var(--muted); }
+  .help a { color: var(--accent); }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  @media (max-width: 720px) {
+    .app { grid-template-columns: 1fr; }
+    aside { position: fixed; inset: 0 25% 0 0; z-index: 5; transform: translateX(-100%); transition: transform .2s; }
+    aside.open { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.3); }
+    #menu { display: inline-block; }
+    .msg { max-width: 92%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <header>
+      <h1>🎬 Claude Video Chat</h1>
+      <button class="btn primary wide" id="newChat">+ New chat</button>
+    </header>
+    <div class="list" id="chatList"></div>
+    <footer>
+      <button class="btn" id="galleryBtn">Videos</button>
+      <button class="btn" id="settingsBtn">Settings</button>
+    </footer>
+  </aside>
+  <main>
+    <div class="topbar">
+      <button class="btn" id="menu" aria-label="Menu">☰</button>
+      <h2 id="title">New chat</h2>
+      <a id="ghLink" target="_blank" rel="noopener" hidden>Open on GitHub ↗</a>
+    </div>
+    <div class="messages" id="scroller"><div class="msgs-inner" id="msgs"></div></div>
+    <div class="composer" id="composer">
+      <form id="form">
+        <textarea id="input" rows="1" placeholder="Describe the animation you want…"></textarea>
+        <button class="btn primary" id="send">Send</button>
+      </form>
+    </div>
+  </main>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h3>Connect to GitHub</h3>
+    <p class="help">Your token stays in this browser only and is sent only to api.github.com.</p>
+    <label for="repoIn">Repository (owner/name)</label>
+    <input id="repoIn" placeholder="owner/repo" required>
+    <label for="tokenIn">GitHub personal access token</label>
+    <input id="tokenIn" type="password" placeholder="github_pat_…" required>
+    <p class="help">Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for this repo only, with <b>Issues: Read and write</b> and <b>Contents: Read-only</b>.</p>
+    <p class="err" id="settingsErr"></p>
+    <div class="row">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" id="saveSettings" value="default">Connect</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const LABEL = 'chat';
+const POLL_MS = 6000;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+const state = {
+  repo: store.get('cvc.repo') || 'garemirrr-pixel/Ver',
+  token: store.get('cvc.token') || '',
+  me: null, defaultBranch: 'main',
+  chats: [], current: null, view: 'chat', pollTimer: null, lastSig: '',
+};
+const videoCache = new Map();
+
+async function gh(path, opts = {}) {
+  const res = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: {
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Authorization': 'Bearer ' + state.token,
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    let msg = res.status + ' ' + res.statusText;
+    try { msg = (await res.json()).message || msg; } catch {}
+    throw new Error(msg);
+  }
+  if (opts.raw) return res;
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------- Setup ----------
+async function connect() {
+  if (!state.token) { openSettings(); return; }
+  try {
+    const [me, repo] = await Promise.all([gh('/user'), gh('/repos/' + state.repo)]);
+    state.me = me.login; state.defaultBranch = repo.default_branch;
+    await loadChats();
+    const n = parseInt(location.hash.replace('#', ''), 10);
+    n ? openChat(n) : newChat();
+  } catch (e) {
+    openSettings('Could not connect: ' + e.message);
+  }
+}
+function openSettings(err = '') {
+  $('repoIn').value = state.repo; $('tokenIn').value = state.token;
+  $('settingsErr').textContent = err;
+  $('settings').showModal();
+}
+$('settingsForm').addEventListener('submit', (e) => {
+  if (e.submitter && e.submitter.value === 'cancel') return;
+  state.repo = $('repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
+  state.token = $('tokenIn').value.trim();
+  store.set('cvc.repo', state.repo); store.set('cvc.token', state.token);
+  connect();
+});
+$('settingsBtn').onclick = () => openSettings();
+
+// ---------- Chat list ----------
+async function loadChats() {
+  state.chats = await gh(`/repos/${state.repo}/issues?labels=${LABEL}&state=all&sort=updated&per_page=50`);
+  renderList();
+}
+function renderList() {
+  const list = $('chatList'); list.innerHTML = '';
+  if (!state.chats.length) list.innerHTML = '<p class="help" style="padding:8px">No chats yet.</p>';
+  for (const c of state.chats) {
+    const b = document.createElement('button');
+    b.className = 'item' + (state.view === 'chat' && state.current === c.number ? ' active' : '');
+    b.innerHTML = `${esc(c.title)}<br><small>#${c.number} · ${ago(c.updated_at)}</small>`;
+    b.onclick = () => openChat(c.number);
+    list.appendChild(b);
+  }
+}
+
+// ---------- Views ----------
+function stopPoll() { clearTimeout(state.pollTimer); state.pollTimer = null; }
+function closeMenu() { $('side').classList.remove('open'); }
+
+function newChat() {
+  stopPoll(); state.view = 'chat'; state.current = null; state.lastSig = '';
+  history.replaceState(null, '', location.pathname);
+  $('title').textContent = 'New chat'; $('ghLink').hidden = true; $('composer').hidden = false;
+  const ideas = ['A bouncing ball that leaves a rainbow trail', 'Explain the Pythagorean theorem visually', 'A spinning 3D cube with the word "Ver"', 'A bar chart race of planet sizes'];
+  $('msgs').innerHTML = `<div class="empty"><h3>What should we animate?</h3>
+    <p>Describe a video. Claude writes the code, renders an MP4, and saves it in <code>videos/</code>.</p>
+    <div class="suggest">${ideas.map(i => `<button class="btn" data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div></div>`;
+  $('msgs').querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { $('input').value = b.dataset.idea; autosize(); $('input').focus(); });
+  renderList(); closeMenu();
+}
+
+async function openChat(n) {
+  stopPoll(); state.view = 'chat'; state.current = n; state.lastSig = '';
+  history.replaceState(null, '', '#' + n);
+  $('composer').hidden = false; $('msgs').innerHTML = '<p class="help">Loading…</p>';
+  renderList(); closeMenu();
+  await refresh();
+}
+
+async function refresh() {
+  const n = state.current;
+  if (state.view !== 'chat' || !n) return;
+  try {
+    const [issue, comments] = await Promise.all([
+      gh(`/repos/${state.repo}/issues/${n}`),
+      gh(`/repos/${state.repo}/issues/${n}/comments?per_page=100`),
+    ]);
+    if (state.current !== n) return;
+    $('title').textContent = issue.title;
+    $('ghLink').href = issue.html_url; $('ghLink').hidden = false;
+    const msgs = [issue, ...comments].map(c => ({
+      bot: c.user.type === 'Bot', who: c.user.login, body: c.body || '', at: c.created_at, edited: c.updated_at,
+    }));
+    const sig = JSON.stringify(msgs.map(m => [m.edited, m.body.length]));
+    if (sig !== state.lastSig) { state.lastSig = sig; renderMessages(msgs); }
+  } catch (e) {
+    $('msgs').innerHTML = `<p class="err">Could not load chat: ${esc(e.message)}</p>`;
+  }
+  state.pollTimer = setTimeout(refresh, POLL_MS);
+}
+
+function renderMessages(msgs) {
+  const sc = $('scroller');
+  const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+  const box = $('msgs'); box.innerHTML = '';
+  for (const m of msgs) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.bot ? 'bot' : 'me');
+    const text = m.bot ? m.body : m.body.replace(/^\s*@claude\b[,:]?\s*/i, '');
+    div.innerHTML = `<div class="who">${m.bot ? 'Claude' : esc(m.who)} · ${ago(m.at)}</div>` +
+      DOMPurify.sanitize(marked.parse(text));
+    div.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+    if (m.bot) embedVideos(div);
+    box.appendChild(div);
+  }
+  const last = msgs[msgs.length - 1];
+  const working = last && last.bot && /is working|working…|working\.\.\./i.test(last.body);
+  if (last && (!last.bot || working)) {
+    const t = document.createElement('div'); t.className = 'typing';
+    t.innerHTML = `<span class="dots"><span></span><span></span><span></span></span>` +
+      (last.bot ? 'Claude is working…' : 'Waiting for Claude to start (setting up tools takes a few minutes)…');
+    box.appendChild(t);
+  }
+  if (atBottom || !state.lastScrolled) { sc.scrollTop = sc.scrollHeight; state.lastScrolled = true; }
+}
+
+// Find links / paths to videos in Claude's reply and play them inline.
+function embedVideos(div) {
+  const branchLink = [...div.querySelectorAll('a')].map(a => a.href.match(/\/tree\/(.+?)\/?$/)).find(Boolean);
+  const fallbackRef = branchLink ? decodeURIComponent(branchLink[1]) : state.defaultBranch;
+  const found = new Map();
+  div.querySelectorAll('a').forEach(a => {
+    const m = a.href.match(/github\.com\/[^/]+\/[^/]+\/(?:blob|raw)\/(.+?)\/(videos\/[^?#]+\.(?:mp4|webm))/i)
+           || a.href.match(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/(.+?)\/(videos\/[^?#]+\.(?:mp4|webm))/i);
+    if (m) found.set(decodeURIComponent(m[2]), { ref: decodeURIComponent(m[1]), after: a });
+  });
+  div.querySelectorAll('code').forEach(c => {
+    const t = c.textContent.trim();
+    if (/^videos\/\S+\.(mp4|webm)$/i.test(t) && !found.has(t)) found.set(t, { ref: fallbackRef, after: c });
+  });
+  for (const [path, { ref }] of found) {
+    const v = document.createElement('video');
+    v.controls = true; v.playsInline = true; v.preload = 'metadata';
+    div.appendChild(v);
+    loadVideo(path, ref).then(url => { v.src = url; }).catch(e => {
+      const p = document.createElement('p'); p.className = 'err'; p.textContent = `Couldn't load ${path} (${e.message})`; v.replaceWith(p);
+    });
+  }
+}
+async function loadVideo(path, ref) {
+  const key = ref + ':' + path;
+  if (!videoCache.has(key)) {
+    videoCache.set(key, (async () => {
+      const enc = path.split('/').map(encodeURIComponent).join('/');
+      const res = await gh(`/repos/${state.repo}/contents/${enc}?ref=${encodeURIComponent(ref)}`,
+        { raw: true, headers: { Accept: 'application/vnd.github.raw' } });
+      return URL.createObjectURL(await res.blob());
+    })());
+    videoCache.get(key).catch(() => videoCache.delete(key));
+  }
+  return videoCache.get(key);
+}
+
+async function showGallery() {
+  stopPoll(); state.view = 'gallery'; state.current = null;
+  history.replaceState(null, '', location.pathname);
+  $('title').textContent = `Videos on ${state.defaultBranch}`; $('ghLink').hidden = true; $('composer').hidden = true;
+  renderList(); closeMenu();
+  const box = $('msgs'); box.innerHTML = '<p class="help">Loading…</p>';
+  try {
+    const files = (await gh(`/repos/${state.repo}/contents/videos?ref=${state.defaultBranch}`))
+      .filter(f => /\.(mp4|webm)$/i.test(f.name));
+    box.innerHTML = files.length ? '' : '<p class="empty">No videos yet. Start a chat!</p>';
+    const grid = document.createElement('div'); grid.className = 'gallery'; box.appendChild(grid);
+    for (const f of files) {
+      const fig = document.createElement('figure');
+      fig.innerHTML = `<video controls playsinline preload="metadata"></video><figcaption>${esc(f.name)} · ${(f.size / 1e6).toFixed(1)} MB</figcaption>`;
+      grid.appendChild(fig);
+      loadVideo(f.path, state.defaultBranch).then(u => fig.querySelector('video').src = u);
+    }
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+// ---------- Sending ----------
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('input').value.trim();
+  if (!text || !state.token) return;
+  $('send').disabled = true;
+  try {
+    if (state.current) {
+      await gh(`/repos/${state.repo}/issues/${state.current}/comments`, { method: 'POST', body: JSON.stringify({ body: '@claude ' + text }) });
+      $('input').value = ''; autosize(); state.lastScrolled = false;
+      stopPoll(); await refresh();
+    } else {
+      const title = text.length > 60 ? text.slice(0, 57) + '…' : text;
+      const issue = await gh(`/repos/${state.repo}/issues`, { method: 'POST', body: JSON.stringify({ title, body: '@claude ' + text, labels: [LABEL] }) });
+      $('input').value = ''; autosize();
+      await loadChats(); openChat(issue.number);
+    }
+  } catch (err) {
+    alert('Could not send: ' + err.message);
+  } finally { $('send').disabled = false; }
+});
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); }
+});
+function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; }
+$('input').addEventListener('input', autosize);
+
+$('newChat').onclick = newChat;
+$('galleryBtn').onclick = showGallery;
+$('menu').onclick = () => $('side').classList.toggle('open');
+setInterval(() => { if (state.token && state.me) loadChats().catch(() => {}); }, 60000);
+
+// ---------- Utils ----------
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago'; return new Date(iso).toLocaleDateString();
+}
+
+connect();
+</script>
+</body>
+</html>

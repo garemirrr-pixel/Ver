@@ -22,6 +22,12 @@ asks `@claude` for a video, do this:
    the quality or shorten it.
 5. **Commit both the source (`animations/…py`) and the video (`videos/…mp4`)**
    and push, then reply with a short summary: what the video shows, its length
-   and resolution, and the path to the MP4.
+   and resolution, and a **full link to the MP4 on the branch you pushed**:
+   `https://github.com/<owner>/<repo>/blob/<branch>/videos/<short_name>.mp4`
+   (the chat app in `docs/` finds this link and plays the video inline).
+
+Requests often come from the chat app (`docs/index.html`), so each issue is a
+conversation: read the earlier messages, and if someone asks for changes to a
+video you already made, edit that same animation file and re-render it.
 
 Keep videos short (under ~60 s) unless asked otherwise. Don't commit `build/`.

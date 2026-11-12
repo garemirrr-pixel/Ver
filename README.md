@@ -20,3 +20,12 @@ When you ask from a **pull request**, Claude commits straight to that PR's branc
 
 To render locally: `pip install -r requirements.txt` (plus ffmpeg, Cairo, Pango),
 then `manim -qm --media_dir build animations/hello_scene.py HelloScene`.
+
+## Chat app
+
+`docs/index.html` is a simple chat page for talking to Claude. Each chat is a
+GitHub issue labeled `chat`. Claude's replies appear as they come in, and
+videos play inline. Open it via GitHub Pages (Settings → Pages → branch, `/docs`
+folder), or just download the file and open it in a browser. On first use, paste
+your own fine-grained GitHub token (this repo only; Issues read/write, Contents
+read). The token is stored only in your browser.
