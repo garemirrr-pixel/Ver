@@ -141,6 +141,18 @@
   </form>
 </dialog>
 
+<dialog id="pw">
+  <form method="dialog" id="pwForm">
+    <h3>🎬 Claude Video Chat</h3>
+    <label for="pwIn">Password</label>
+    <input id="pwIn" type="password" autocomplete="current-password" required autofocus>
+    <p class="err" id="pwErr"></p>
+    <div class="row">
+      <button class="btn primary" id="pwBtn">Enter</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const LABEL = 'chat';
 const POLL_MS = 6000;
@@ -179,8 +191,48 @@ async function gh(path, opts = {}) {
 }
 
 // ---------- Setup ----------
+// ---------- Password unlock ----------
+// docs/access.json holds the GitHub token encrypted with the chat password
+// (made by the "Set chat password" workflow). The password itself is never stored in the repo.
+const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function fetchAccess() {
+  const urls = ['access.json', `https://raw.githubusercontent.com/${state.repo}/HEAD/docs/access.json`];
+  for (const u of urls) {
+    try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) return await r.json(); } catch {}
+  }
+  return null;
+}
+async function decryptAccess(access, password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64(access.salt), iterations: access.iterations, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(access.iv) }, key, b64(access.data));
+  return new TextDecoder().decode(plain);
+}
+function askPassword(access) {
+  $('pwErr').textContent = ''; $('pwIn').value = '';
+  $('pw').showModal();
+  $('pwForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('pwBtn').disabled = true; $('pwErr').textContent = 'Checking…';
+    try {
+      state.token = await decryptAccess(access, $('pwIn').value);
+      if (access.repo) { state.repo = access.repo; store.set('cvc.repo', state.repo); }
+      store.set('cvc.token', state.token);
+      $('pw').close(); connect();
+    } catch { $('pwErr').textContent = 'Wrong password'; $('pwIn').select(); }
+    finally { $('pwBtn').disabled = false; }
+  };
+}
+$('pw').addEventListener('cancel', (e) => e.preventDefault());
+
 async function connect() {
-  if (!state.token) { openSettings(); return; }
+  if (!state.token) {
+    const access = await fetchAccess();
+    access ? askPassword(access) : openSettings();
+    return;
+  }
   try {
     const [me, repo] = await Promise.all([gh('/user'), gh('/repos/' + state.repo)]);
     state.me = me.login; state.defaultBranch = repo.default_branch;

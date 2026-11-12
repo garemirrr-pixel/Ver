@@ -29,3 +29,12 @@ videos play inline. Open it via GitHub Pages (Settings → Pages → branch, `/d
 folder), or just download the file and open it in a browser. On first use, paste
 your own fine-grained GitHub token (this repo only; Issues read/write, Contents
 read). The token is stored only in your browser.
+
+### Password instead of a token
+
+The chat can ask for a shared password instead of a token. Add two repository
+secrets, `CHAT_TOKEN` (a fine-grained token: this repo, Issues read/write,
+Contents read) and `CHAT_PASSWORD`. Then run **Actions → Set chat password → Run
+workflow**. It saves the token, locked with the password, to `docs/access.json`.
+Run it again whenever you change either secret. Messages sent this way appear on
+GitHub under the account that owns `CHAT_TOKEN`.
