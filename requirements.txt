@@ -1,0 +1,6 @@
+# Python tools available to Claude for making animation videos
+manim==0.22.1      # math/explainer-style animations (3Blue1Brown style)
+moviepy>=2.1       # cutting, joining, adding audio/text to clips
+matplotlib>=3.9    # charts / plots, incl. matplotlib.animation
+numpy
+pillow

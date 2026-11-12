@@ -1,0 +1,5 @@
+# Manim / render scratch output (finished videos go in videos/)
+build/
+media/
+__pycache__/
+*.pyc
