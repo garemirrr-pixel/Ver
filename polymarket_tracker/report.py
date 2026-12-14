@@ -64,7 +64,7 @@ def scan_now(cfg, days, max_n, min_score):
             print(f"  оценено {i}/{len(todo)}")
     items = [x for x in items if x["score"] >= min_score]
     items.sort(key=lambda x: -x["score"])
-    return items, len(markets), len(todo)
+    return items, len(markets), len(todo), len(wl)
 
 
 def load_backtest(path):
@@ -97,11 +97,11 @@ def main():
     args = ap.parse_args()
     cfg = load_config(args.config)
 
-    now_items, n_markets, n_scored = scan_now(cfg, args.days, args.max, args.min_score)
+    now_items, n_markets, n_scored, n_watch = scan_now(cfg, args.days, args.max, args.min_score)
     data = {
         "generated": int(time.time()), "days": args.days, "markets": n_markets, "scored": n_scored,
         "threshold": cfg["alert_threshold"], "urgent": cfg["urgent_threshold"],
-        "now": now_items, "past": load_backtest(args.backtest_csv), "watchlist": len(wl), "note": args.note,
+        "now": now_items, "past": load_backtest(args.backtest_csv), "watchlist": n_watch, "note": args.note,
     }
     with open(os.path.join(HERE, "report_template.html"), encoding="utf-8") as f:
         page = f.read()
