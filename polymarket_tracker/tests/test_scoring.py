@@ -5,7 +5,7 @@ import sys
 import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from scoring import Position, WalletProfile, history_from_closed, score  # noqa: E402
+from scoring import Position, WalletProfile, history_from_closed, score, skill_from_closed  # noqa: E402
 
 CFG = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "config.yaml"), encoding="utf-8"))
 T = 1_800_000_000
@@ -28,7 +28,9 @@ def prof(**kw):
 
 def test_insider_like_scores_high():
     r = score(CFG, pos(), prof(), daily_volume=10000, n_cluster=2)
-    assert r.score >= CFG["urgent_threshold"], r
+    assert r.score >= CFG["alert_threshold"], r
+    skilled = score(CFG, pos(), prof(skill_n=40, skill_z=3.5), daily_volume=10000, n_cluster=2)
+    assert skilled.score >= CFG["urgent_threshold"], skilled
 
 
 def test_old_diversified_wallet_scores_low():
@@ -62,6 +64,17 @@ def test_history_counts_only_resolved_markets():
         p("0xe", 0.8, 1.0),             # не дешёвый вход — не считаем
     ]
     assert history_from_closed(closed, T, "0xc") == (2, 1)
+
+
+def test_skill_z():
+    def p(i, avg, final):
+        return {"condition_id": f"0x{i}", "avg_price": avg, "total_size": 1000,
+                "current_price": final, "last_event_at": T - DAY}
+    lucky = [p(i, 0.2, 1.0) for i in range(6)] + [p(i + 10, 0.2, 0.0) for i in range(4)]   # 6/10 при цене 0.2
+    fair = [p(i, 0.5, 1.0) for i in range(5)] + [p(i + 10, 0.5, 0.0) for i in range(5)]    # 5/10 при цене 0.5
+    n, z = skill_from_closed(lucky, T, "0xc")
+    assert n == 10 and z > 3
+    assert abs(skill_from_closed(fair, T, "0xc")[1]) < 1e-9
 
 
 def test_market_maker_needs_both_conditions():

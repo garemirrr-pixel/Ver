@@ -16,6 +16,7 @@ import argparse
 import csv
 import os
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import yaml
@@ -99,14 +100,21 @@ def backtest_market(cfg, m, args, rows):
     cands = cands[:args.max_candidates]
     print(f"  крупных покупок до новости: {len(buys)}, позиций к оценке: {len(cands)}")
 
-    for (wallet, token), trades in cands:
+    def one(item):
+        (wallet, token), trades = item
         t = max(x["timestamp"] for x in trades)
         others = {x["proxy_wallet"] for x in buys if x["token_id"] == token and t - DAY <= x["timestamp"] <= t}
         try:
-            out = analyzer.analyze(cfg, m, wallet, token, t, others, live=False)
+            return wallet, token, t, analyzer.analyze(cfg, m, wallet, token, t, others, live=False)
         except pm_api.ApiError as e:
             print(f"  [ошибка] {wallet}: {e}")
-            continue
+            return wallet, token, t, None
+
+    # кошельки оцениваем параллельно — API это позволяет (≈200 запросов / 10 с на эндпоинт)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(one, cands))
+
+    for wallet, token, t, out in results:
         if not out:
             continue
         pos, prof, res = out
@@ -119,6 +127,8 @@ def backtest_market(cfg, m, args, rows):
             "usd": round(pos.usd), "vwap": round(pos.vwap, 4), "score": res.score,
             "multiplier": res.multiplier,
             **{f"s_{k}": round(v, 2) for k, v in res.signals.items() if v is not None},
+            "skill_n": prof.skill_n, "skill_z": round(prof.skill_z, 2),
+            "hist_n": prof.hist_n, "hist_wins": prof.hist_wins,
             "flags": "; ".join(res.flags),
         })
         mark = "✔" if won else "✘"
@@ -179,7 +189,7 @@ def main():
             done += 1
 
     if rows:
-        keys = sorted({k for r in rows for k in r}, key=lambda k: list(rows[0]).index(k) if k in rows[0] else 99)
+        keys = list(dict.fromkeys(k for r in rows for k in r))
         with open(args.out, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=keys)
             w.writeheader()

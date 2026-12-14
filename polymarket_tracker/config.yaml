@@ -29,14 +29,15 @@ first_run_lookback_hours: 24  # при первом запуске смотри�
 alert_threshold: 60
 urgent_threshold: 80
 big_bet_usd: 10000          # ставка такого размера = S2 = 1 даже на огромном рынке
-weights:                    # сумма = 1.0
-  age: 0.15
-  size: 0.20
+weights:                    # сумма = 1.0; подбираются calibrate.py
+  age: 0.10
+  size: 0.15
   price: 0.15
-  concentration: 0.10
-  history: 0.25
+  concentration: 0.05
+  history: 0.10
   accumulation: 0.10
   cluster: 0.05
+  skill: 0.30               # выигрывает чаще, чем подразумевали цены входа (по всем ставкам)
 
 # --- Фильтры ловушек (множители к скору) ---------------------------------
 traps:

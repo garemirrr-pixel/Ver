@@ -187,10 +187,15 @@ def user_buys_since(wallet, since_ts, limit=100):
 
 
 def closed_positions(wallet, max_pages=3):
-    """Закрытые позиции: avg_price, current_price (1 — исход сбылся, 0 — нет), last_event_at.
-    CLOSED включает и проданные досрочно позиции — их отсеивает scoring.history_from_closed."""
-    return list(_paged("/positions", {"user": wallet, "status": "CLOSED", "limit": 500},
-                       max_pages=max_pages))
+    """Все завершённые позиции: CLOSED (продано/погашено) + REDEEMABLE (рынок разрешился, но
+    позиция не погашена — так часто остаются проигрыши: гасить ноль никто не идёт).
+    Без REDEEMABLE история выглядела бы удачнее, чем есть. Поля: avg_price, total_size,
+    current_price (1 — исход сбылся, 0 — нет), last_event_at. Досрочные продажи отсеивает scoring."""
+    seen = {}
+    for status in ("CLOSED", "REDEEMABLE"):
+        for p in _paged("/positions", {"user": wallet, "status": status, "limit": 500}, max_pages=max_pages):
+            seen.setdefault(p["token_id"], p)
+    return list(seen.values())
 
 
 def price_history(token_id, start_ts, end_ts):

@@ -22,7 +22,7 @@ import numpy as np
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEATS = ["age", "size", "price", "concentration", "history", "accumulation", "cluster"]
+FEATS = ["age", "size", "price", "concentration", "history", "accumulation", "cluster", "skill"]
 COPY_USD, SLIPPAGE = 20, 0.01
 
 
@@ -80,7 +80,7 @@ def main():
     cfg = yaml.safe_load(open(cfg_path, encoding="utf-8"))
     X, won, price, mult, market, rw = load(args.csv or [os.path.join(HERE, "backtest_results.csv")])
     edge = won - price
-    old = np.array([cfg["weights"][k] for k in FEATS])
+    old = np.array([cfg["weights"].get(k, 0) for k in FEATS])
     print(f"входов за 1 ч – 7 дн до новости: {len(won)}, рынков: {len(set(market))}, "
           f"среднее преимущество: {edge.mean():+.3f}")
     if len(set(market)) < 10:

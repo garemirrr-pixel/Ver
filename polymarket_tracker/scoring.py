@@ -35,6 +35,8 @@ class WalletProfile:
     sell_share: float           # доля продаж в недавней истории (по $)
     hist_n: int = 0             # дешёвых входов в закрытых рынках
     hist_wins: int = 0          # из них выигравших
+    skill_n: int = 0            # разрешившихся ставок всего
+    skill_z: float = 0.0        # насколько чаще выигрывал, чем подразумевали цены входа (z-оценка)
 
 
 @dataclass
@@ -108,6 +110,35 @@ def history_from_closed(closed_positions, t, exclude_condition):
     return n, wins
 
 
+def skill_from_closed(closed_positions, t, exclude_condition):
+    """Навык кошелька по ВСЕМ разрешившимся до t ставкам (не только дешёвым).
+    Цена входа = вероятность, которую давал рынок. Если кошелёк угадывает только «как рынок»,
+    побед ≈ сумме цен входа. z = (побед − ожидалось) / стандартное отклонение.
+    z ≥ 2–3 на десятках ставок — уже вряд ли случайность."""
+    wins = expected = var = 0.0
+    n = 0
+    for p in closed_positions:
+        last = p.get("last_event_at") or 0
+        if not last or last >= t or p.get("condition_id") == exclude_condition:
+            continue
+        avg = p.get("avg_price") or 0
+        if not 0.02 <= avg <= 0.98 or avg * (p.get("total_size") or 0) < MIN_HISTORY_COST:
+            continue
+        final = p.get("current_price")
+        if final is None or 0.02 < final < 0.98:
+            continue
+        n += 1
+        wins += 1.0 if final >= 0.98 else 0.0
+        expected += avg
+        var += avg * (1 - avg)
+    z = (wins - expected) / var ** 0.5 if var > 0 else 0.0
+    return n, z
+
+
+def s_skill(n, z):
+    return 0.0 if n < 5 else max(0.0, min(1.0, z / 3))
+
+
 # ------------------------------------------------------------------ скоринг
 
 def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, price_move_1h=None,
@@ -121,8 +152,9 @@ def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, pr
         "history": s_history(prof.hist_n, prof.hist_wins),
         "accumulation": s_accumulation(pos.n_buys, pos.sold_in_window),
         "cluster": s_cluster(n_cluster),
+        "skill": s_skill(prof.skill_n, prof.skill_z),
     }
-    raw = sum(w[k] * v for k, v in sig.items())
+    raw = sum(w.get(k, 0) * v for k, v in sig.items())
 
     tr = cfg["traps"]
     mult, flags = 1.0, []
@@ -155,6 +187,8 @@ def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, pr
         reasons.append(f"концентрация {sig['concentration'] * 100:.0f}% в этом рынке")
     if prof.hist_n:
         reasons.append(f"история: {prof.hist_wins}/{prof.hist_n} дешёвых входов выиграли")
+    if sig["skill"] > 0:
+        reasons.append(f"навык: выигрывает чаще, чем давали цены (z = {prof.skill_z:.1f} на {prof.skill_n} ставках)")
     if sig["accumulation"] >= 0.5:
         reasons.append(f"набирает частями: {pos.n_buys} покупок без продаж")
     if n_cluster:

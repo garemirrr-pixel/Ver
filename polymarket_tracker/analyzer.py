@@ -3,7 +3,7 @@
 import time
 
 import pm_api
-from scoring import Position, WalletProfile, history_from_closed, score
+from scoring import Position, WalletProfile, history_from_closed, score, skill_from_closed
 
 HOUR = 3600
 
@@ -88,11 +88,12 @@ def build(cfg, market, wallet, token_id, t, live=True):
 
     closed = cache.get(("closed", wallet), lambda: pm_api.closed_positions(wallet))
     hist_n, hist_wins = history_from_closed(closed, t, cid)
+    skill_n, skill_z = skill_from_closed(closed, t, cid)
 
     prof = WalletProfile(
         join_ts=join_ts, n_markets=n_markets, buy_usd_total=buy_total, buy_usd_here=buy_here,
         sell_share=sell_total / (buy_total + sell_total) if buy_total + sell_total else 0.0,
-        hist_n=hist_n, hist_wins=hist_wins,
+        hist_n=hist_n, hist_wins=hist_wins, skill_n=skill_n, skill_z=skill_z,
     )
     return pos, prof
 
