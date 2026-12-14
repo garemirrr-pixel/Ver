@@ -30,8 +30,22 @@ COPY_USD = 20          # сколько «вкладываем» в каждый
 SLIPPAGE = 0.01        # входим чуть хуже инсайдера
 
 
-def find_t_news(token_id):
+def find_t_news(token_id, closed_time=None):
+    """Возвращает (t_news, surprise). surprise=True — победитель был < 0.5 и потом вырос до ≥ 0.8.
+    Без сюрприза (победил фаворит) моментом новости считаем первый подъём до ≥ 0.95, иначе — закрытие.
+    Рынки без сюрприза ОБЯЗАТЕЛЬНО участвуют: иначе в выборке только рынки, где победил андердог,
+    и «покупай дёшево» выглядит прибыльным просто из-за отбора."""
     pts = pm_api.full_price_history(token_id)
+    t = _surprise_time(token_id, pts)
+    if t:
+        return t, True
+    for p in pts:
+        if p["price"] >= 0.95 and (p.get("resolution_seconds") or 1) > 0:
+            return p["timestamp"], False
+    return (analyzer._iso_to_ts(closed_time), False) if closed_time else (None, False)
+
+
+def _surprise_time(token_id, pts):
     seen_low, coarse = False, None
     for p in pts:
         if p["price"] < 0.5:
@@ -79,11 +93,13 @@ def backtest_market(cfg, m, args, rows):
         return
     win_token = m["token_ids"][prices.index(1.0)]
     manual = NEWS.get(m["slug"]) or NEWS.get(m["condition_id"]) or NEWS.get(m["event_slug"])
-    t_news = manual or find_t_news(win_token)
+    t_news, surprise = find_t_news(win_token, m.get("closed_time"))
+    if manual:
+        t_news = manual
     if not t_news:
-        print(f"  пропуск (не было сюрприза): {m['question'][:70]}")
+        print(f"  пропуск (нет истории цены): {m['question'][:70]}")
         return
-    src = "из news_times.yaml" if manual else "по цене"
+    src = ("из news_times.yaml" if manual else "по цене") + (", сюрприз" if surprise else ", победил фаворит")
     print(f"\n▶ {m['question']}\n  победил: {m['outcomes'][prices.index(1.0)]}, новость ≈ {fmt(t_news)} UTC ({src})")
 
     start = t_news - args.days_before * DAY
@@ -122,7 +138,7 @@ def backtest_market(cfg, m, args, rows):
         lead_h = (t_news - t) / HOUR
         rows.append({
             "market": m["question"], "market_slug": m["slug"], "condition_id": m["condition_id"], "wallet": wallet,
-            "outcome": m["outcomes"][m["token_ids"].index(token)], "won": int(won),
+            "outcome": m["outcomes"][m["token_ids"].index(token)], "won": int(won), "surprise": int(surprise),
             "entry_time_utc": fmt(t), "hours_before_news": round(lead_h, 1),
             "usd": round(pos.usd), "vwap": round(pos.vwap, 4), "score": res.score,
             "multiplier": res.multiplier,

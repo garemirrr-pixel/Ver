@@ -94,10 +94,18 @@ def main():
             continue
         w_new = to_weights(fit(X[tr], edge[tr], rw[tr]))
         r_all, n_all = copy_roi(np.ones(te.sum(), bool), won[te], price[te])
+        sel_new = top(100 * (X[te] @ w_new) * mult[te])
         r_old, n = copy_roi(top(100 * (X[te] @ old) * mult[te]), won[te], price[te])
-        r_new, _ = copy_roi(top(100 * (X[te] @ w_new) * mult[te]), won[te], price[te])
-        print(f"  половина {test}: копировать всех {r_all:+.0%} ({n_all}) | "
-              f"топ по старым весам {r_old:+.0%} | по новым {r_new:+.0%}  ({n} входов)")
+        r_new, _ = copy_roi(sel_new, won[te], price[te])
+        # контроль: столько же самых дешёвых входов, без всяких сигналов о кошельке
+        r_cheap, _ = copy_roi(top(-price[te]), won[te], price[te])
+        win_mk = len(set(market[te][sel_new & (won[te] == 1)]))
+        print(f"  половина {test}: копировать всех {r_all:+.0%} ({n_all}) | просто самые дешёвые {r_cheap:+.0%} | "
+              f"топ по старым весам {r_old:+.0%} | по новым {r_new:+.0%}  ({n} входов, "
+              f"прибыль из {win_mk} рынков)")
+
+    print("  → сигналы о кошельке полезны, только если «по новым» стабильно лучше «просто самых дешёвых»"
+          " в ОБЕИХ половинах. Прибыль из 1–3 рынков — скорее везение.")
 
     w_all = to_weights(fit(X, edge, rw))
     print("\nвеса:        старые → новые (обучены на всех данных)")
