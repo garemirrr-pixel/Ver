@@ -1,0 +1,4 @@
+tracker.db
+backtest_results.csv
+tracker.log
+.venv/
