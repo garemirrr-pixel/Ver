@@ -47,18 +47,32 @@ def test_hedge_and_reaction_penalties():
 
 def test_market_maker_penalty():
     r = score(CFG, pos(), prof(n_markets=1000, sell_share=0.5), 10000)
-    assert r.multiplier <= 0.2
+    assert r.multiplier == CFG["traps"]["market_maker_mult"]
 
 
-def test_history_ignores_future_and_same_market():
+def test_history_counts_only_resolved_markets():
+    def p(cid, avg, final, last=T - DAY):
+        return {"condition_id": cid, "avg_price": avg, "total_size": 1000, "current_price": final, "last_event_at": last}
     closed = [
-        {"condition_id": "0xa", "avg_price": 0.2, "total_size": 1000, "realized_pnl": 500, "last_event_at": T - DAY},
-        {"condition_id": "0xb", "avg_price": 0.1, "total_size": 1000, "realized_pnl": -100, "last_event_at": T - DAY},
-        {"condition_id": "0xd", "avg_price": 0.2, "total_size": 1000, "realized_pnl": 500, "last_event_at": T + DAY},  # будущее
-        {"condition_id": "0xc", "avg_price": 0.2, "total_size": 1000, "realized_pnl": 500, "last_event_at": T - DAY},  # этот рынок
-        {"condition_id": "0xe", "avg_price": 0.8, "total_size": 1000, "realized_pnl": 50, "last_event_at": T - DAY},   # не дешёвый
+        p("0xa", 0.2, 1.0),             # дёшево, исход сбылся — победа
+        p("0xb", 0.1, 0.0),             # дёшево, проиграл
+        p("0xf", 0.2, 0.55),            # продал до разрешения — не считаем
+        p("0xd", 0.2, 1.0, T + DAY),    # будущее — не считаем
+        p("0xc", 0.2, 1.0),             # этот же рынок — не считаем
+        p("0xe", 0.8, 1.0),             # не дешёвый вход — не считаем
     ]
     assert history_from_closed(closed, T, "0xc") == (2, 1)
+
+
+def test_market_maker_needs_both_conditions():
+    many_markets_no_sells = score(CFG, pos(), prof(n_markets=1000, sell_share=0.1), 10000)
+    assert many_markets_no_sells.multiplier == 1.0
+
+
+def test_watchlist_forces_alert():
+    p = prof(join_ts=T - 400 * DAY, n_markets=80, buy_usd_total=100000, hist_n=0, hist_wins=0)
+    r = score(CFG, pos(usd=200, shares=1000, n_buys=1), p, daily_volume=50000, watch_hits=2)
+    assert r.score >= CFG["alert_threshold"] and "watchlist" in r.reasons[0]
 
 
 if __name__ == "__main__":

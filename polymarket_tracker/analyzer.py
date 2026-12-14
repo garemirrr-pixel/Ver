@@ -122,17 +122,18 @@ def price_move_before(token_id, first_buy_t):
     return None if a is None or b is None else b - a
 
 
-def analyze(cfg, market, wallet, token_id, t, other_buyers=(), live=True):
+def analyze(cfg, market, wallet, token_id, t, other_buyers=(), live=True, watch_hits=0):
     """Главная функция: возвращает (Position, WalletProfile, Result) или None."""
     pos, prof = build(cfg, market, wallet, token_id, t, live=live)
-    if pos is None or pos.usd < cfg["min_trade_usd"]:
+    min_usd = cfg["watchlist"]["min_usd"] if watch_hits else cfg["min_trade_usd"]
+    if pos is None or pos.usd < min_usd:
         return None
     vol = daily_volume(market, live=live)
     n_cluster = count_new_wallets([w for w in other_buyers if w != wallet], t)
-    res = score(cfg, pos, prof, vol, n_cluster)
+    res = score(cfg, pos, prof, vol, n_cluster, watch_hits=watch_hits)
     # проверка «не реакция ли это на уже идущий рост» — только для кандидатов (экономим запросы)
     if res.score >= 0.8 * cfg["alert_threshold"]:
         move = price_move_before(token_id, pos.first_buy_t)
-        res = score(cfg, pos, prof, vol, n_cluster, price_move_1h=move)
+        res = score(cfg, pos, prof, vol, n_cluster, price_move_1h=move, watch_hits=watch_hits)
         res.signals["price_move_1h"] = move
     return pos, prof, res

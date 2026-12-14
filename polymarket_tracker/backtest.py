@@ -18,6 +18,8 @@ import os
 from collections import defaultdict
 from datetime import datetime, timezone
 
+import yaml
+
 import analyzer
 import pm_api
 from tracker import HERE, load_config
@@ -50,17 +52,38 @@ def fmt(ts):
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
+def load_news_times():
+    """news_times.yaml: точное время новости, если вы его знаете (ключ — slug рынка, slug события
+    или condition_id; значение — "2026-05-28T15:00Z"). Точнее, чем время по свечам цены."""
+    path = os.path.join(HERE, "news_times.yaml")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    out = {}
+    for k, v in raw.items():
+        ts = analyzer._iso_to_ts(str(v).replace("Z", "+00:00"))
+        if ts:
+            out[str(k)] = ts
+    return out
+
+
+NEWS = {}
+
+
 def backtest_market(cfg, m, args, rows):
     prices = m["outcome_prices"]
     if 1.0 not in prices:
         print(f"  пропуск (исход не определён): {m['question'][:70]}")
         return
     win_token = m["token_ids"][prices.index(1.0)]
-    t_news = find_t_news(win_token)
+    manual = NEWS.get(m["slug"]) or NEWS.get(m["condition_id"]) or NEWS.get(m["event_slug"])
+    t_news = manual or find_t_news(win_token)
     if not t_news:
         print(f"  пропуск (не было сюрприза): {m['question'][:70]}")
         return
-    print(f"\n▶ {m['question']}\n  победил: {m['outcomes'][prices.index(1.0)]}, новость ≈ {fmt(t_news)} UTC")
+    src = "из news_times.yaml" if manual else "по цене"
+    print(f"\n▶ {m['question']}\n  победил: {m['outcomes'][prices.index(1.0)]}, новость ≈ {fmt(t_news)} UTC ({src})")
 
     start = t_news - args.days_before * DAY
     buys = []
@@ -90,7 +113,7 @@ def backtest_market(cfg, m, args, rows):
         won = token == win_token
         lead_h = (t_news - t) / HOUR
         rows.append({
-            "market": m["question"], "condition_id": m["condition_id"], "wallet": wallet,
+            "market": m["question"], "market_slug": m["slug"], "condition_id": m["condition_id"], "wallet": wallet,
             "outcome": m["outcomes"][m["token_ids"].index(token)], "won": int(won),
             "entry_time_utc": fmt(t), "hours_before_news": round(lead_h, 1),
             "usd": round(pos.usd), "vwap": round(pos.vwap, 4), "score": res.score,
@@ -137,6 +160,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "backtest_results.csv"))
     args = ap.parse_args()
     cfg = load_config(args.config)
+    NEWS.update(load_news_times())
 
     if args.event_slug:
         cfg["markets"] = {**cfg["markets"], "tag_slugs": [], "search_queries": [],

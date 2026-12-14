@@ -15,6 +15,7 @@ import alerts
 import analyzer
 import db
 import pm_api
+import watchlist
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -78,18 +79,48 @@ def should_alert(cfg, con, pos, res):
     return grew or not in_cooldown
 
 
+def poll_watchlist(cfg, con, now, wl):
+    """Покупки кошельков из watchlist на отслеживаемых рынках (любого размера от watchlist.min_usd)."""
+    found = {}
+    if not wl:
+        return found
+    by_cid = {m["condition_id"]: m for m in db.open_markets(con, 3 * cfg["markets_refresh_minutes"] * 60, now)}
+    for w in wl:
+        since = int(db.get_meta(con, "watch:" + w) or now - cfg["first_run_lookback_hours"] * 3600)
+        try:
+            buys = pm_api.user_buys_since(w, since)
+        except pm_api.ApiError as e:
+            print(f"[ошибка] watchlist {w}: {e}")
+            continue
+        newest = since
+        for b in buys:
+            newest = max(newest, b["timestamp"])
+            m = by_cid.get(b["condition_id"])
+            if not m or b["price"] > cfg["max_entry_price"]:
+                continue
+            key = (w, b["token_id"])
+            _, ts, usd = found.get(key, (None, 0, 0))
+            found[key] = (m, max(ts, b["timestamp"]), usd + (b.get("usdc_size") or 0))
+        db.set_meta(con, "watch:" + w, newest)
+    return found
+
+
 def run_once(cfg, con):
     now = int(time.time())
     refresh_markets(cfg, con, now)
+    wl = watchlist.load(cfg)
     touched = poll_trades(cfg, con, now)
     # самые крупные — первыми; лимит, чтобы проход не затягивался
     todo = sorted(touched.items(), key=lambda kv: -kv[1][2])[:cfg["max_analyses_per_cycle"]]
-    if touched:
-        print(f"[сделки] новых крупных покупок: {len(touched)}, оцениваем: {len(todo)}")
+    watched = poll_watchlist(cfg, con, now, wl)
+    todo += [kv for kv in watched.items() if kv[0] not in dict(todo)]   # watchlist — вне лимита
+    if touched or watched:
+        print(f"[сделки] крупных покупок: {len(touched)}, от watchlist: {len(watched)}, оцениваем: {len(todo)}")
     for (wallet, token), (market, t, _) in todo:
         others = db.other_buyers(con, token, t, 24 * 3600, cfg["min_trade_usd"])
         try:
-            out = analyzer.analyze(cfg, market, wallet, token, t, others, live=True)
+            out = analyzer.analyze(cfg, market, wallet, token, t, others, live=True,
+                                   watch_hits=wl.get(wallet.lower(), 0))
         except pm_api.ApiError as e:
             print(f"[ошибка] кошелёк {wallet}: {e}")
             continue

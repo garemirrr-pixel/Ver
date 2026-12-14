@@ -17,6 +17,7 @@ import analyzer
 import db
 import pm_api
 import tracker
+import watchlist
 from tracker import HERE, load_config
 
 
@@ -27,15 +28,20 @@ def scan_now(cfg, days, max_n, min_score):
     by_cid = {m["condition_id"]: m for m in markets}
     con = db.connect(":memory:")
     db.save_markets(con, markets, now)
+    wl = watchlist.load(cfg)
     touched = tracker.poll_trades(cfg, con, now)
     todo = sorted(touched.items(), key=lambda kv: -kv[1][2])[:max_n]
-    print(f"рынков: {len(markets)}, крупных покупок за {days} дн.: {len(touched)}, оцениваем: {len(todo)}")
+    watched = tracker.poll_watchlist(cfg, con, now, wl)
+    todo += [kv for kv in watched.items() if kv[0] not in dict(todo)]
+    print(f"рынков: {len(markets)}, крупных покупок за {days} дн.: {len(touched)}, "
+          f"от watchlist ({len(wl)} кошельков): {len(watched)}, оцениваем: {len(todo)}")
 
     items = []
     for i, ((wallet, token), (market, t, _)) in enumerate(todo, 1):
         others = db.other_buyers(con, token, t, 24 * 3600, cfg["min_trade_usd"])
         try:
-            out = analyzer.analyze(cfg, market, wallet, token, t, others, live=True)
+            out = analyzer.analyze(cfg, market, wallet, token, t, others, live=True,
+                                   watch_hits=wl.get(wallet.lower(), 0))
         except pm_api.ApiError as e:
             print(f"  [ошибка] {wallet}: {e}")
             continue
@@ -52,6 +58,7 @@ def scan_now(cfg, days, max_n, min_score):
             "usd": round(pos.usd), "vwap": round(pos.vwap, 4), "n_buys": pos.n_buys,
             "now_price": prices[idx] if idx < len(prices) else None,
             "t": pos.t, "wallet": wallet, "reasons": res.reasons, "flags": res.flags,
+            "watch": wl.get(wallet.lower(), 0),
         })
         if i % 20 == 0:
             print(f"  оценено {i}/{len(todo)}")
@@ -93,7 +100,7 @@ def main():
     data = {
         "generated": int(time.time()), "days": args.days, "markets": n_markets, "scored": n_scored,
         "threshold": cfg["alert_threshold"], "urgent": cfg["urgent_threshold"],
-        "now": now_items, "past": load_backtest(args.backtest_csv),
+        "now": now_items, "past": load_backtest(args.backtest_csv), "watchlist": len(wl),
     }
     with open(os.path.join(HERE, "report_template.html"), encoding="utf-8") as f:
         page = f.read()

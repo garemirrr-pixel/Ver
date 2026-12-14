@@ -130,9 +130,12 @@ def find_markets(cfg, closed=False):
             events += events_by_tag(tag, closed=False)
 
     kws = [k.lower() for k in mc.get("keywords") or []]
+    excl = [k.lower() for k in mc.get("exclude_keywords") or []]
     result = {}
     for m in _markets_of(events):
         if m["closed"] != closed:
+            continue
+        if any(k in m["question"].lower() for k in excl):
             continue
         if m["volume"] < mc.get("min_market_volume_usd", 0):
             continue
@@ -174,9 +177,18 @@ def user_trades_before(wallet, end_ts, limit=500):
     return body.get("data") or []
 
 
+def user_buys_since(wallet, since_ts, limit=100):
+    """Покупки кошелька после since_ts (для watchlist), новые сначала."""
+    body = get_json(f"{DATA}/activity", {
+        "user": wallet, "type": "TRADE", "side": "BUY", "start": int(since_ts) + 1,
+        "limit": limit, "sort_direction": "DESC",
+    })
+    return body.get("data") or []
+
+
 def closed_positions(wallet, max_pages=3):
-    """Закрытые позиции: avg_price, realized_pnl, last_event_at.
-    [проверить] CLOSED включает и проданные досрочно позиции, поэтому «выиграл» = realized_pnl > 0."""
+    """Закрытые позиции: avg_price, current_price (1 — исход сбылся, 0 — нет), last_event_at.
+    CLOSED включает и проданные досрочно позиции — их отсеивает scoring.history_from_closed."""
     return list(_paged("/positions", {"user": wallet, "status": "CLOSED", "limit": 500},
                        max_pages=max_pages))
 

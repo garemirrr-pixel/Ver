@@ -87,7 +87,9 @@ def s_cluster(n_new_wallets):
 
 
 def history_from_closed(closed_positions, t, exclude_condition):
-    """Сколько раз кошелёк входил дёшево в уже закрытые (до момента t) рынки и сколько выиграл."""
+    """Сколько раз кошелёк входил дёшево в рынки, которые уже разрешились (до момента t), и сколько выиграл.
+    Победа/поражение — по итогу рынка: current_price закрытой позиции = 1 (исход сбылся) или 0 (нет).
+    Позиции, проданные до разрешения (цена между), не считаем — это трейдинг, а не угадывание."""
     n = wins = 0
     for p in closed_positions:
         last = p.get("last_event_at") or 0
@@ -97,15 +99,19 @@ def history_from_closed(closed_positions, t, exclude_condition):
         cost = avg * (p.get("total_size") or 0)
         if avg > CHEAP_PRICE or cost < MIN_HISTORY_COST:
             continue
+        final = p.get("current_price")
+        if final is None or 0.02 < final < 0.98:
+            continue
         n += 1
-        if (p.get("realized_pnl") or 0) > 0:
+        if final >= 0.98:
             wins += 1
     return n, wins
 
 
 # ------------------------------------------------------------------ скоринг
 
-def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, price_move_1h=None):
+def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, price_move_1h=None,
+          watch_hits=0):
     w = cfg["weights"]
     sig = {
         "age": s_age(prof.join_ts, pos.t),
@@ -120,18 +126,21 @@ def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, pr
 
     tr = cfg["traps"]
     mult, flags = 1.0, []
-    if prof.n_markets > tr["market_maker_min_markets"] or prof.sell_share > tr["market_maker_sell_share"]:
-        mult *= 0.2
+    # Маркет-мейкер = И много рынков, И много продаж. Раньше хватало одного из условий —
+    # бэктест показал, что так режутся опытные трейдеры, которые как раз чаще угадывают.
+    if (prof.n_markets > tr["market_maker_min_markets"]
+            and prof.sell_share > tr["market_maker_sell_share"]):
+        mult *= tr["market_maker_mult"]
         flags.append("похож на маркет-мейкера/бота")
     if (prof.n_markets >= tr["lottery_min_markets"] and prof.hist_n >= 5
             and prof.hist_wins / prof.hist_n < tr["lottery_max_hit_rate"]):
-        mult *= 0.3
+        mult *= tr["lottery_mult"]
         flags.append("лотерейщик: много дешёвых ставок, мало попаданий")
     if pos.opposite_usd >= tr["hedge_ratio"] * pos.usd:
-        mult *= 0.3
+        mult *= tr["hedge_mult"]
         flags.append(f"хедж: купил и встречный исход на ${pos.opposite_usd:,.0f}")
     if price_move_1h is not None and price_move_1h >= tr["reaction_price_move"]:
-        mult *= 0.5
+        mult *= tr["reaction_mult"]
         flags.append(f"реакция: цена уже выросла на {price_move_1h*100:.0f} п.п. за час до входа")
 
     reasons = []
@@ -151,4 +160,9 @@ def score(cfg, pos: Position, prof: WalletProfile, daily_volume, n_cluster=0, pr
     if n_cluster:
         reasons.append(f"ещё {n_cluster} новых кошельков купили то же")
 
-    return Result(round(100 * raw * mult), sig, mult, reasons, flags)
+    total = round(100 * raw * mult)
+    # Кошелёк из watchlist (уже угадывал ранние дешёвые входы на AI-рынках) — алерт в любом случае
+    if watch_hits:
+        reasons.insert(0, f"👀 из watchlist: {watch_hits} ранних попаданий на AI-рынках")
+        total = max(total, cfg["alert_threshold"])
+    return Result(total, sig, mult, reasons, flags)

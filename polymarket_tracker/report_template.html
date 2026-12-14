@@ -86,7 +86,8 @@ const short = w => w.slice(0, 6) + '…' + w.slice(-4);
 
 document.getElementById('sub').textContent =
   'Обновлено ' + new Date(D.generated*1000).toLocaleString('ru-RU', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}) +
-  ' · ' + D.markets + ' рынков · ' + D.scored + ' крупных позиций за ' + D.days + ' дн.';
+  ' · ' + D.markets + ' рынков · ' + D.scored + ' позиций за ' + D.days + ' дн.' +
+  (D.watchlist ? ' · watchlist: ' + D.watchlist + ' кошельков' : '');
 
 function nowCard(x) {
   const pay = x.now_price > 0 && x.now_price < 1 ? ' · $10 → ' + usd(10 / x.now_price) + ', если сбудется' : '';
@@ -135,7 +136,7 @@ function list(kind, filters, card) {
   draw();
 }
 
-list('now', [['Алерты', x => x.score >= D.threshold], ['Заметные ≥ 40', x => x.score >= 40], ['Все', () => true]], nowCard);
+list('now', [['Алерты', x => x.score >= D.threshold], ['Watchlist', x => x.watch > 0], ['Заметные ≥ 40', x => x.score >= 40], ['Все', () => true]], nowCard);
 list('past', [['Алерты', x => x.score >= D.threshold], ['Угадали', x => x.won], ['Все', () => true]], pastCard);
 figs();
 
