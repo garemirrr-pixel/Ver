@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сигналы Polymarket</title>
+<meta name="claude:search" content="Мобильная страница со списком крупных покупок на AI-рынках Polymarket, отсортированных по оценке подозрительности кошелька от 0 до 100. Две вкладки: текущие сигналы с ценой входа и текущей ценой, и проверка на старых закрытых рынках с попаданиями и промахами. Похоже на ленту алертов или скринер кошельков.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d42);--ink:light-dark(#0b1f4b,#e8ecf6);--mute:light-dark(#5a6784,#9aa6c4);--line:light-dark(#dde3ee,#1d2d5a);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0a7d55,#3ddc97);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+header{background:var(--band);color:#fff;padding:22px 16px 0}
+.wrap{max-width:760px;margin:0 auto}
+h1{font:700 clamp(30px,8vw,44px)/1.05 "Red Hat Display",sans-serif;margin:0 0 6px}
+.sub{color:#b9c4e0;font-size:14px;margin:0 0 16px}
+.tabs{display:flex;gap:4px}
+.tabs a{flex:1;text-align:center;padding:12px 8px;min-height:44px;text-decoration:none;font-weight:700;color:#b9c4e0;border-radius:10px 10px 0 0}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+main{padding:14px 16px 40px}
+.note{font-size:13px;color:var(--mute);margin:4px 0 14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.filters button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px}
+.sc{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:700 22px "Red Hat Display",sans-serif;border:3px solid var(--line);color:var(--mute)}
+.sc.hi{border-color:var(--acc);color:var(--acc)}
+.sc.top{background:var(--acc);border-color:var(--acc);color:#fff}
+.q{font-weight:700;line-height:1.3;margin:0 0 6px;text-decoration:none;display:block}
+.buy{margin:0 0 6px}
+.buy b{color:var(--acc)}
+.px{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute);margin:0 0 6px}
+.px strong{color:var(--ink)}
+ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+li{margin:2px 0}
+.flag{color:var(--bad)}
+.meta{font-size:13px;color:var(--mute);margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.fig b{display:block;font:700 28px/1.1 "Red Hat Display",sans-serif}
+.fig span{font-size:13px;color:var(--mute)}
+.res{font-weight:700}
+.res.w{color:var(--ok)}.res.l{color:var(--bad)}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:18px;color:var(--mute)}
+footer{font-size:13px;color:var(--mute);padding:0 16px 40px}
+@media(min-width:600px){.figs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Сигналы Polymarket</h1>
+  <p class="sub" id="sub">Крупные покупки на AI-рынках, оценённые по признакам «инсайдера»</p>
+  <nav class="tabs"><a href="#now" id="t-now">Сейчас</a><a href="#past" id="t-past">Раньше</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section id="v-now">
+    <p class="note">Оценка 0–100: новый кошелёк, крупно, дёшево, всё в одном рынке, угадывал раньше. Это не совет ставить — проверяйте сами.</p>
+    <div class="filters" id="f-now"></div>
+    <div id="l-now"></div>
+  </section>
+  <section id="v-past" hidden>
+    <p class="note">Что показал бы трекер на уже закрытых рынках: ✔ — кошелёк купил исход, который победил; «за N ч» — насколько раньше новости.</p>
+    <div class="figs" id="figs"></div>
+    <div class="filters" id="f-past"></div>
+    <div id="l-past"></div>
+  </section>
+</main>
+<footer class="wrap">Данные — публичные API Polymarket (Gamma, Data API v2). Страница — снимок на момент обновления, сама не обновляется.</footer>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = n => '$' + Math.round(n).toLocaleString('ru-RU');
+const pr = p => p == null ? '—' : (+p).toFixed(2);
+const ago = t => { const h = (Date.now()/1000 - t)/3600; return h < 1 ? 'только что' : h < 48 ? Math.round(h) + ' ч назад' : Math.round(h/24) + ' дн. назад'; };
+const date = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('ru-RU', {day:'numeric', month:'short', year:'numeric'}); };
+const cls = s => s >= D.urgent ? 'sc top' : s >= D.threshold ? 'sc hi' : 'sc';
+const short = w => w.slice(0, 6) + '…' + w.slice(-4);
+
+document.getElementById('sub').textContent =
+  'Обновлено ' + new Date(D.generated*1000).toLocaleString('ru-RU', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}) +
+  ' · ' + D.markets + ' рынков · ' + D.scored + ' крупных позиций за ' + D.days + ' дн.';
+
+function nowCard(x) {
+  const pay = x.now_price > 0 && x.now_price < 1 ? ' · $10 → ' + usd(10 / x.now_price) + ', если сбудется' : '';
+  return `<article class="card"><div class="${cls(x.score)}">${x.score}</div><div>
+    <a class="q" href="https://polymarket.com/event/${encodeURIComponent(x.event_slug)}">${esc(x.question)}</a>
+    <p class="buy">Купил <b>${esc(x.outcome)}</b> на ${usd(x.usd)} по ${pr(x.vwap)}</p>
+    <div class="px"><span>сейчас <strong>${pr(x.now_price)}</strong>${esc(pay)}</span>${x.end_date ? `<span>закрытие ${esc(date(x.end_date))}</span>` : ''}</div>
+    <ul>${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}${x.flags.map(f => `<li class="flag">${esc(f)}</li>`).join('')}</ul>
+    <div class="meta"><span>${esc(ago(x.t))}</span><a href="https://polymarket.com/profile/${encodeURIComponent(x.wallet)}">кошелёк ${esc(short(x.wallet))}</a></div>
+  </div></article>`;
+}
+
+function pastCard(x) {
+  const res = x.won ? '<span class="res w">✔ угадал</span>' : '<span class="res l">✘ мимо</span>';
+  return `<article class="card"><div class="${cls(x.score)}">${x.score}</div><div>
+    <p class="q">${esc(x.market)}</p>
+    <p class="buy">Купил <b>${esc(x.outcome)}</b> на ${usd(x.usd)} по ${pr(x.vwap)} · ${res}</p>
+    <div class="px"><span>за <strong>${Math.round(x.hours_before_news)} ч</strong> до новости</span><span>${esc(x.entry_time_utc)} UTC</span></div>
+    ${x.flags ? `<ul><li class="flag">${esc(x.flags)}</li></ul>` : ''}
+    <div class="meta"><a href="https://polymarket.com/profile/${encodeURIComponent(x.wallet)}">кошелёк ${esc(short(x.wallet))}</a></div>
+  </div></article>`;
+}
+
+function figs() {
+  const P = D.past, A = P.filter(x => x.score >= D.threshold);
+  const hits = A.filter(x => x.won).length;
+  const pnl = A.reduce((s, x) => s + (x.won ? 20 / Math.min(0.99, x.vwap + 0.01) - 20 : -20), 0);
+  const rows = [
+    [P.length, 'позиций проверено'],
+    [A.length, 'алертов (≥ ' + D.threshold + ')'],
+    [A.length ? hits + ' из ' + A.length : '—', 'алертов угадали исход'],
+    [A.length ? (pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl)) : '—', 'если ставить $20 на каждый'],
+  ];
+  document.getElementById('figs').innerHTML = rows.map(([b, s]) => `<div class="fig"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+
+function list(kind, filters, card) {
+  const box = document.getElementById('f-' + kind), out = document.getElementById('l-' + kind);
+  let cur = Math.max(0, filters.findIndex(f => D[kind].some(f[1])));  // первый непустой фильтр
+  const draw = () => {
+    box.innerHTML = filters.map((f, i) => `<button type="button" data-i="${i}" aria-pressed="${i === cur}">${esc(f[0])} · ${D[kind].filter(f[1]).length}</button>`).join('');
+    const items = D[kind].filter(filters[cur][1]);
+    out.innerHTML = items.length ? items.map(card).join('') : '<p class="empty">Пока ничего нет. Ниже порога — обычная торговля.</p>';
+  };
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; draw(); } });
+  draw();
+}
+
+list('now', [['Алерты', x => x.score >= D.threshold], ['Заметные ≥ 40', x => x.score >= 40], ['Все', () => true]], nowCard);
+list('past', [['Алерты', x => x.score >= D.threshold], ['Угадали', x => x.won], ['Все', () => true]], pastCard);
+figs();
+
+function route() {
+  const v = location.hash === '#past' ? 'past' : 'now';
+  for (const k of ['now', 'past']) {
+    document.getElementById('v-' + k).hidden = k !== v;
+    const t = document.getElementById('t-' + k);
+    if (k === v) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  }
+}
+addEventListener('hashchange', route);
+route();
+}
+</script>
+</body>
+</html>

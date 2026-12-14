@@ -78,6 +78,7 @@ def _parse_market(m, event):
         "closed": bool(m.get("closed")),
         "closed_time": m.get("closedTime"),
         "start_date": m.get("startDate") or event.get("startDate"),
+        "end_date": m.get("endDate") or event.get("endDate"),
         "volume": float(m.get("volumeNum") or m.get("volume") or 0),
         "volume24hr": float(m.get("volume24hr") or 0),
     }
