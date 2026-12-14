@@ -93,6 +93,7 @@ def main():
     ap.add_argument("--min-score", type=int, default=15, help="ниже — не показывать")
     ap.add_argument("--backtest-csv", default=os.path.join(HERE, "backtest_results.csv"))
     ap.add_argument("--out", default=os.path.join(HERE, "report.html"))
+    ap.add_argument("--note", default="", help="вывод по бэктесту — показывается во вкладке «Раньше»")
     args = ap.parse_args()
     cfg = load_config(args.config)
 
@@ -100,7 +101,7 @@ def main():
     data = {
         "generated": int(time.time()), "days": args.days, "markets": n_markets, "scored": n_scored,
         "threshold": cfg["alert_threshold"], "urgent": cfg["urgent_threshold"],
-        "now": now_items, "past": load_backtest(args.backtest_csv), "watchlist": len(wl),
+        "now": now_items, "past": load_backtest(args.backtest_csv), "watchlist": len(wl), "note": args.note,
     }
     with open(os.path.join(HERE, "report_template.html"), encoding="utf-8") as f:
         page = f.read()

@@ -45,6 +45,7 @@ li{margin:2px 0}
 .fig span{font-size:13px;color:var(--mute)}
 .res{font-weight:700}
 .res.w{color:var(--ok)}.res.l{color:var(--bad)}
+.verdict{background:var(--panel);border-left:4px solid var(--acc);border-radius:10px;padding:12px 14px;margin:0 0 14px}
 .empty{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:18px;color:var(--mute)}
 footer{font-size:13px;color:var(--mute);padding:0 16px 40px}
 @media(min-width:600px){.figs{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -65,6 +66,7 @@ footer{font-size:13px;color:var(--mute);padding:0 16px 40px}
   </section>
   <section id="v-past" hidden>
     <p class="note">Что показал бы трекер на уже закрытых рынках: ✔ — кошелёк купил исход, который победил; «за N ч» — насколько раньше новости.</p>
+    <p class="verdict" id="verdict" hidden></p>
     <div class="figs" id="figs"></div>
     <div class="filters" id="f-past"></div>
     <div id="l-past"></div>
@@ -139,6 +141,7 @@ function list(kind, filters, card) {
 list('now', [['Алерты', x => x.score >= D.threshold], ['Watchlist', x => x.watch > 0], ['Заметные ≥ 40', x => x.score >= 40], ['Все', () => true]], nowCard);
 list('past', [['Алерты', x => x.score >= D.threshold], ['Угадали', x => x.won], ['Все', () => true]], pastCard);
 figs();
+if (D.note) { const v = document.getElementById('verdict'); v.textContent = D.note; v.hidden = false; }
 
 function route() {
   const v = location.hash === '#past' ? 'past' : 'now';
