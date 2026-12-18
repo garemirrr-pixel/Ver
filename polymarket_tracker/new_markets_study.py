@@ -31,9 +31,32 @@ import zlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
+from datetime import datetime
+
+import yaml
+
 import pm_api
-from analyzer import _iso_to_ts
-from tracker import HERE, load_config
+
+# Только pm_api.py и config.yaml — остальной код трекера этому скрипту не нужен.
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_config(path):
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _iso_to_ts(s):
+    """'2026-10-08T13:27:22Z' / '2026-10-13 18:16:33+00' → unix-время (или None)."""
+    if not s:
+        return None
+    s = s.replace(" ", "T").replace("Z", "+00:00")
+    if "+" in s[10:] and len(s.split("+")[-1]) == 2:   # "+00" -> "+00:00"
+        s += ":00"
+    try:
+        return int(datetime.fromisoformat(s).timestamp())
+    except ValueError:
+        return None
 
 H = 3600
 HORIZONS = [("15м", 0.25 * H), ("1ч", H), ("3ч", 3 * H), ("6ч", 6 * H), ("24ч", 24 * H), ("3д", 72 * H), ("7д", 168 * H)]
